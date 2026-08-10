@@ -1,0 +1,27 @@
+name: payflow-dashboard
+
+# No database or Redis - the API holds fake transaction data in memory
+# (see apps/api/src/lib/store.ts). Just two services: api and web.
+
+services:
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    environment:
+      NODE_ENV: production
+      PORT: 4000
+      CORS_ORIGIN: http://localhost:8080
+      LIVE_SIMULATOR_ENABLED: 'true'
+      LIVE_SIMULATOR_TPS: 3
+    ports:
+      - '4000:4000'
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    depends_on:
+      - api
+    ports:
+      - '8080:80'

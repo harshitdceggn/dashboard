@@ -1,0 +1,30 @@
+import { PrismaClient } from '@prisma/client';
+import { env } from '../config/env.js';
+import { logger } from './logger.js';
+
+// Single pooled client per process. In a horizontally-scaled deployment,
+// put PgBouncer (or RDS Proxy / Cloud SQL Proxy) in front of Postgres so
+// each API instance doesn't open its own large connection pool - Postgres
+// connections are expensive and this is the #1 thing that falls over first
+// when a Node API scales out to many instances.
+export const prisma = new PrismaClient({
+  log:
+    env.NODE_ENV === 'development'
+      ? [{ emit: 'event', level: 'query' }, { emit: 'stdout', level: 'warn' }, { emit: 'stdout', level: 'error' }]
+      : [{ emit: 'stdout', level: 'warn' }, { emit: 'stdout', level: 'error' }],
+});
+
+if (env.NODE_ENV === 'development') {
+  (prisma as unknown as { $on: (event: 'query', cb: (e: { query: string; duration: number }) => void) => void }).$on(
+    'query',
+    (e) => {
+      if (e.duration > 200) {
+        logger.warn({ query: e.query, durationMs: e.duration }, 'Slow query');
+      }
+    }
+  );
+}
+
+export async function disconnectPrisma() {
+  await prisma.$disconnect();
+}

@@ -1,0 +1,28 @@
+{
+  "name": "payflow-dashboard",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Production payment monitoring dashboard - monorepo (web + api + shared)",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "npm run build:shared && concurrently -n SHARED,API,WEB -c magenta,blue,green \"npm run dev:shared\" \"npm run dev:api\" \"npm run dev:web\"",
+    "dev:shared": "npm run dev --workspace=packages/shared",
+    "dev:api": "npm run dev --workspace=apps/api",
+    "dev:web": "npm run dev --workspace=apps/web",
+    "build": "npm run build --workspace=packages/shared && npm run build --workspace=apps/api && npm run build --workspace=apps/web",
+    "build:shared": "npm run build --workspace=packages/shared",
+    "typecheck": "npm run typecheck --workspace=apps/api && npm run typecheck --workspace=apps/web",
+    "lint": "npm run lint --workspace=apps/web",
+    "docker:up": "docker compose up --build",
+    "docker:down": "docker compose down"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

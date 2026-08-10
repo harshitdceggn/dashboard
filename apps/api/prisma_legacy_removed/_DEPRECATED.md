@@ -1,0 +1,1 @@
+This Prisma/Postgres schema is no longer used. The API now holds transactions in memory (see `src/lib/store.ts`) since data will come from your company's existing dashboard rather than a database this service owns. Kept here for reference only - safe to delete.

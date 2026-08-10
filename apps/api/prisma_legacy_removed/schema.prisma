@@ -1,0 +1,116 @@
+// Payment Monitoring Dashboard - database schema
+//
+// Scaling notes (read before changing this file):
+// - `Transaction` is the hot table. At real mobile-money volume this can hit
+//   tens of millions of rows a month. In production, convert it to a native
+//   Postgres RANGE partition on `timestamp` (monthly partitions) via a raw
+//   migration - Prisma will still read/write through the parent table
+//   transparently. This keeps indexes small and makes old-month archival a
+//   cheap DETACH PARTITION instead of a slow DELETE.
+// - Every column used in a dashboard filter (bank, status, companyId,
+//   distributorId, region, timestamp) is indexed. Composite indexes are
+//   ordered to match the most common filter combinations from FilterBar.
+// - Money is stored as an integer in the smallest currency unit-equivalent
+//   (UGX has no minor unit, so this is whole shillings) via `Int` /
+//   `BigInt`-safe range - never store currency as a float.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum TransactionStatus {
+  SUCCESS
+  FAILED
+  PENDING
+}
+
+enum ErrorCategory {
+  USER
+  SYSTEM
+}
+
+enum UserRole {
+  ADMIN
+  OPS
+  VIEWER
+}
+
+model Transaction {
+  id              String             @id @default(cuid())
+  timestamp       DateTime           @default(now())
+  companyId       String
+  distributorId   String
+  bank            String
+  amount          Int
+  currency        String             @default("UGX")
+  customerPhone   String // stored pre-masked, e.g. 077***123 - never raw MSISDN
+  outletErpId     String?
+  employeeId      String
+  region          String
+  requestRef      String             @unique
+  responseCode    String
+  responseMsg     String
+  status          TransactionStatus
+  latencyMs       Int?
+  retryAttempts   Int                @default(0)
+  errorCategory   ErrorCategory?
+  pendingReason   String?
+  createdAt       DateTime           @default(now())
+
+  // Composite indexes matching FilterBar / DashboardView query patterns
+  @@index([timestamp])
+  @@index([status, timestamp])
+  @@index([bank, timestamp])
+  @@index([companyId, timestamp])
+  @@index([distributorId, timestamp])
+  @@index([region, timestamp])
+  @@index([employeeId])
+  @@index([outletErpId])
+  @@map("transactions")
+}
+
+model User {
+  id            String         @id @default(cuid())
+  email         String         @unique
+  passwordHash  String
+  name          String
+  role          UserRole       @default(VIEWER)
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  refreshTokens RefreshToken[]
+  alertSettings AlertSettings?
+
+  @@map("users")
+}
+
+model RefreshToken {
+  id        String   @id @default(cuid())
+  tokenHash String   @unique
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@map("refresh_tokens")
+}
+
+// One alerting config per user for now; promote to org-level table if/when
+// multi-tenant orgs are introduced.
+model AlertSettings {
+  id                     String   @id @default(cuid())
+  userId                 String   @unique
+  user                   User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  failureRateThresholdPct Float   @default(15)
+  slackWebhookUrl        String?
+  emailRecipients        String[] @default([])
+  updatedAt              DateTime @updatedAt
+
+  @@map("alert_settings")
+}

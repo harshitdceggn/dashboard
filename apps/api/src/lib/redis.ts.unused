@@ -1,0 +1,31 @@
+// Named import (rather than default) sidesteps a known TS/ioredis
+// interop quirk under "moduleResolution": "NodeNext" where the default
+// export is reported as "not constructable".
+import { Redis } from 'ioredis';
+import { env } from '../config/env.js';
+import { logger } from './logger.js';
+
+// Redis serves three purposes here:
+// 1. Pub/sub fanout for the WebSocket live feed - so a transaction ingested
+//    on API instance A reaches a browser connected to API instance B when
+//    running behind a load balancer with multiple replicas.
+// 2. Rate limiting store shared across instances (fastify-rate-limit).
+// 3. Cache for expensive aggregate stats queries (short TTL).
+export const redisPublisher = new Redis(env.REDIS_URL, { lazyConnect: false });
+export const redisSubscriber = new Redis(env.REDIS_URL, { lazyConnect: false });
+export const redisCache = new Redis(env.REDIS_URL, { lazyConnect: false });
+
+for (const [name, client] of Object.entries({
+  publisher: redisPublisher,
+  subscriber: redisSubscriber,
+  cache: redisCache,
+})) {
+  client.on('error', (err: Error) => logger.error({ err, client: name }, 'Redis client error'));
+  client.on('connect', () => logger.info({ client: name }, 'Redis connected'));
+}
+
+export const LIVE_FEED_CHANNEL = 'payflow:live-transactions';
+
+export async function disconnectRedis() {
+  await Promise.all([redisPublisher.quit(), redisSubscriber.quit(), redisCache.quit()]);
+}
